@@ -28,7 +28,6 @@ export default function RecordedShows({
   const [selectedDate, setSelectedDate] = useState("2025-07-28");
   const [selectedShow, setSelectedShow] = useState(initialShow);
   const [dialogDate, setDialogDate] = useState("2025-07-28");
-  const [dialogShow, setDialogShow] = useState(initialShow);
   const [isLoading, setIsLoading] = useState(false);
   const [userHasSelectedShow, setUserHasSelectedShow] = useState(false);
   const [isShowDialogOpen, setIsShowDialogOpen] = useState(false);
@@ -161,23 +160,22 @@ export default function RecordedShows({
 
   const openSelectionDialog = () => {
     setDialogDate(selectedDate);
-    setDialogShow(selectedShow);
     setIsShowDialogOpen(true);
   };
 
-  const applyDialogSelection = () => {
+  const applyDialogSelection = (show: string) => {
     if (!dialogDate) {
       setIsShowDialogOpen(false);
       return;
     }
 
     const hasChanges =
-      dialogDate !== selectedDate || dialogShow !== selectedShow;
+      dialogDate !== selectedDate || show !== selectedShow;
 
     if (hasChanges) {
       setIsLoading(true);
       setSelectedDate(dialogDate);
-      setSelectedShow(dialogShow);
+      setSelectedShow(show);
       setUserHasSelectedShow(true);
       setTimeout(() => setIsLoading(false), 500);
     }
@@ -289,7 +287,7 @@ export default function RecordedShows({
             <div className="space-y-2">
               {shows.map((show) => {
                 const iconKey = show as keyof typeof showIcons;
-                const isActive = dialogShow === show;
+                const isActive = selectedShow === show;
                 return (
                   <button
                     key={show}
@@ -299,7 +297,7 @@ export default function RecordedShows({
                         ? "border-sky-600 bg-sky-600 text-white"
                         : "border-slate-300 bg-white text-slate-700 hover:border-sky-500 hover:bg-sky-50"
                     }`}
-                    onClick={() => setDialogShow(show)}
+                    onClick={() => applyDialogSelection(show)}
                     title={getShowName(show)}
                     disabled={isLoading}
                   >
@@ -317,7 +315,7 @@ export default function RecordedShows({
               <button
                 type="button"
                 className="rounded-xl border border-sky-600 bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-700"
-                onClick={applyDialogSelection}
+                onClick={() => applyDialogSelection(selectedShow)}
               >
                 החל
               </button>

@@ -75,6 +75,7 @@ pnpm start
 - **Show Archives**: Integration with Omny.fm for show playback
 - **Time-based Navigation**: Automatic selection of current show time
 - **Date Selection**: Browse shows by date
+- **Archive Selection**: Clicking Morning, Noon, or Evening applies the chosen show and the date in the dialog immediately. Date-only changes still require Apply.
 - **Hebrew Interface**: Right-to-left layout support
 
 ## Shows Schedule
