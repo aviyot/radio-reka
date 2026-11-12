@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import packageJson from "../package.json";
 
 interface PWAState {
   isInstallable: boolean;
@@ -214,27 +215,7 @@ export const usePWA = () => {
 
   // Get app info
   const getAppInfo = async () => {
-    try {
-      const registration = await navigator.serviceWorker.getRegistration();
-      if (registration) {
-        return new Promise((resolve) => {
-          const messageChannel = new MessageChannel();
-          messageChannel.port1.onmessage = (event) => {
-            resolve(event.data);
-          };
-          if (registration.active) {
-            registration.active.postMessage({ type: "GET_VERSION" }, [
-              messageChannel.port2,
-            ]);
-          } else {
-            resolve(null);
-          }
-        });
-      }
-    } catch (error) {
-      console.error("Error getting app info:", error);
-    }
-    return null;
+    return { version: packageJson.version };
   };
 
   return {

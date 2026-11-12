@@ -13,10 +13,6 @@ import {
 } from "react-icons/fi";
 import ShareButton from "./ShareButton";
 
-type AppInfo = {
-  version?: string;
-};
-
 export default function PWASettings() {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -31,8 +27,8 @@ export default function PWASettings() {
   } = usePWA();
 
   const handleGetAppInfo = async () => {
-    const info = (await getAppInfo()) as AppInfo;
-    alert(`גרסה: ${info?.version || "לא זמין"}`);
+    const info = await getAppInfo();
+    alert(`גרסה: ${info.version}`);
   };
 
   useEffect(() => {
