@@ -1,37 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import packageJson from "../package.json";
 
 interface PWAState {
   isInstallable: boolean;
   isInstalled: boolean;
   isOnline: boolean;
-  hasUpdate: boolean;
-  autoUpdateEnabled: boolean;
 }
 
-type UpdateCheckStatus =
-  | "idle"
-  | "checking"
-  | "up-to-date"
-  | "update-available"
-  | "unavailable"
-  | "error";
-
 export const usePWA = () => {
-  const [updateCheckStatus, setUpdateCheckStatus] =
-    useState<UpdateCheckStatus>("idle");
   const [pwaState, setPwaState] = useState<PWAState>({
     isInstallable: false,
     isInstalled: false,
     isOnline: true,
-    autoUpdateEnabled: true, // Default to enabled
-    hasUpdate: false,
   });
 
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const autoUpdateEnabledRef = useRef(true);
   const isProduction = useMemo(() => process.env.NODE_ENV === "production", []);
 
   useEffect(() => {
@@ -51,25 +36,6 @@ export const usePWA = () => {
       try {
         const registration = await navigator.serviceWorker.register("/sw.js");
         console.log("SW registered: ", registration);
-
-        registration.addEventListener("updatefound", () => {
-          const newWorker = registration.installing;
-          if (newWorker) {
-            newWorker.addEventListener("statechange", () => {
-              if (
-                newWorker.state === "installed" &&
-                navigator.serviceWorker.controller
-              ) {
-                if (autoUpdateEnabledRef.current) {
-                  newWorker.postMessage({ type: "SKIP_WAITING" });
-                  window.location.reload();
-                } else {
-                  setPwaState((prev) => ({ ...prev, hasUpdate: true }));
-                }
-              }
-            });
-          }
-        });
       } catch (registrationError) {
         console.log("SW registration failed: ", registrationError);
       }
@@ -155,51 +121,6 @@ export const usePWA = () => {
     }
   };
 
-  const updateApp = () => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.getRegistration().then((registration) => {
-        if (registration && registration.waiting) {
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-          window.location.reload();
-        }
-      });
-    }
-  };
-
-  const toggleAutoUpdate = () => {
-    autoUpdateEnabledRef.current = !autoUpdateEnabledRef.current;
-    setPwaState((prev) => ({
-      ...prev,
-      autoUpdateEnabled: !prev.autoUpdateEnabled,
-    }));
-  };
-
-  const checkForUpdates = async () => {
-    setUpdateCheckStatus("checking");
-    try {
-      if (!("serviceWorker" in navigator)) {
-        setUpdateCheckStatus("unavailable");
-        return;
-      }
-
-      const registration = await navigator.serviceWorker.getRegistration();
-      if (!registration) {
-        setUpdateCheckStatus("unavailable");
-        return;
-      }
-
-      await registration.update();
-      setUpdateCheckStatus(
-        registration.installing || registration.waiting
-          ? "update-available"
-          : "up-to-date",
-      );
-    } catch (error) {
-      console.error("Error checking for updates:", error);
-      setUpdateCheckStatus("error");
-    }
-  };
-
   // Request notification permission (disabled for now)
   const requestNotificationPermission = async () => {
     // Push notifications are disabled
@@ -247,11 +168,7 @@ export const usePWA = () => {
   return {
     ...pwaState,
     installApp,
-    updateApp,
-    checkForUpdates,
-    updateCheckStatus,
     requestNotificationPermission,
-    toggleAutoUpdate,
     subscribeToPush,
     shareContent,
     getAppInfo,

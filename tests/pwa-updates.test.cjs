@@ -13,105 +13,75 @@ const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 });
 
-function createHook(navigator) {
-  const states = [];
-  const errors = [];
-  let cursor = 0;
-  const react = {
-    useState(initial) {
-      const index = cursor++;
-      if (!(index in states)) states[index] = initial;
-      return [
-        states[index],
-        (value) => {
-          states[index] =
-            typeof value === "function" ? value(states[index]) : value;
-        },
-      ];
-    },
-    useEffect() {},
-    useMemo: (callback) => callback(),
-    useRef: (current) => ({ current }),
-  };
-  const exports = {};
-  vm.runInNewContext(outputText, {
-    exports,
-    navigator,
-    process: { env: { NODE_ENV: "test" } },
-    console: { error: (...args) => errors.push(args) },
-    require: (name) => {
-      if (name === "react") return react;
-      if (name === "../package.json") return require("../package.json");
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
-  return {
-    errors,
-    render() {
-      cursor = 0;
-      return exports.usePWA();
-    },
-  };
-}
-
-test("shows checking until the update completes, then reports up-to-date", async () => {
-  let finishUpdate;
-  const pendingUpdate = new Promise((resolve) => {
-    finishUpdate = resolve;
-  });
-  const hook = createHook({
-    serviceWorker: {
-      getRegistration: async () => ({ update: () => pendingUpdate }),
-    },
-  });
-  const checking = hook.render().checkForUpdates();
-  assert.equal(hook.render().updateCheckStatus, "checking");
-  finishUpdate();
-  await checking;
-  assert.equal(hook.render().updateCheckStatus, "up-to-date");
-});
-
-test("reports installing and waiting updates", async () => {
-  for (const worker of ["installing", "waiting"]) {
-    const registration = { update: async () => {} };
-    const hook = createHook({
-      serviceWorker: { getRegistration: async () => registration },
-    });
-    registration.update = async () => {
-      registration[worker] = {};
+for (const readyState of ["complete", "loading"]) {
+  test(`registers automatic updates without reloading the page (${readyState})`, async () => {
+    const effects = [];
+    const windowListeners = new Map();
+    const registrationListeners = new Map();
+    const workerListeners = new Map();
+    const registrations = [];
+    let reloads = 0;
+    const registration = {
+      installing: {
+        state: "installed",
+        addEventListener: (type, callback) => workerListeners.set(type, callback),
+        postMessage() {},
+      },
+      addEventListener: (type, callback) =>
+        registrationListeners.set(type, callback),
     };
-    await hook.render().checkForUpdates();
-    assert.equal(hook.render().updateCheckStatus, "update-available");
-  }
-});
+    const exports = {};
+    vm.runInNewContext(outputText, {
+      exports,
+      process: { env: { NODE_ENV: "production" } },
+      console: { log() {} },
+      document: { readyState },
+      navigator: {
+        userAgent: "",
+        serviceWorker: {
+          controller: {},
+          register: async (url) => {
+            registrations.push(url);
+            return registration;
+          },
+        },
+      },
+      window: {
+        navigator: {},
+        matchMedia: () => ({ matches: false }),
+        location: { reload: () => reloads++ },
+        addEventListener: (type, callback) => windowListeners.set(type, callback),
+        removeEventListener: (type) => windowListeners.delete(type),
+      },
+      require: (name) => {
+        if (name === "react") {
+          return {
+            useState: (initial) => [initial, () => {}],
+            useEffect: (effect) => effects.push(effect),
+            useMemo: (callback) => callback(),
+            useRef: (current) => ({ current }),
+          };
+        }
+        if (name === "../package.json") return require("../package.json");
+        throw new Error(`Unexpected import: ${name}`);
+      },
+    });
 
-test("reports unavailable when service workers or registration are missing", async () => {
-  for (const navigator of [
-    {},
-    { serviceWorker: { getRegistration: async () => undefined } },
-  ]) {
-    const hook = createHook(navigator);
-    await hook.render().checkForUpdates();
-    assert.equal(hook.render().updateCheckStatus, "unavailable");
-  }
-});
+    exports.usePWA();
+    const cleanups = effects.map((effect) => effect());
+    if (readyState === "loading") {
+      assert.deepEqual(registrations, []);
+      assert.equal(typeof windowListeners.get("load"), "function");
+      windowListeners.get("load")();
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(registrations, ["/sw.js"]);
 
-test("reports and logs registration and update failures, and allows retry", async () => {
-  for (const operation of ["getRegistration", "update"]) {
-    const failure = new Error("Network failure");
-    const registration = { update: async () => {} };
-    const serviceWorker = { getRegistration: async () => registration };
-    (operation === "update" ? registration : serviceWorker)[operation] =
-      async () => {
-        throw failure;
-      };
-    const hook = createHook({ serviceWorker });
-    await hook.render().checkForUpdates();
-    assert.equal(hook.render().updateCheckStatus, "error");
-    assert.equal(hook.errors[0][1], failure);
-    registration.update = async () => {};
-    serviceWorker.getRegistration = async () => registration;
-    await hook.render().checkForUpdates();
-    assert.equal(hook.render().updateCheckStatus, "up-to-date");
-  }
-});
+    registrationListeners.get("updatefound")?.();
+    workerListeners.get("statechange")?.();
+    assert.equal(reloads, 0, "installing an update must not interrupt playback");
+
+    cleanups.forEach((cleanup) => cleanup?.());
+    assert.equal(windowListeners.size, 0);
+  });
+}

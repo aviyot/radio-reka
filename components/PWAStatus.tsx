@@ -7,9 +7,7 @@ export default function PWAStatus() {
     isInstallable,
     isInstalled,
     isOnline,
-    hasUpdate,
     installApp,
-    updateApp,
   } = usePWA();
 
   return (
@@ -35,18 +33,6 @@ export default function PWAStatus() {
                 לא תודה
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Update Banner */}
-      {hasUpdate && (
-        <div className="pwa-update-banner">
-          <div className="pwa-banner-content">
-            <p>גרסה חדשה זמינה!</p>
-            <button onClick={updateApp} className="pwa-update-btn">
-              עדכן עכשיו
-            </button>
           </div>
         </div>
       )}
