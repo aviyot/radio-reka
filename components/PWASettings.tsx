@@ -13,6 +13,15 @@ import {
 } from "react-icons/fi";
 import ShareButton from "./ShareButton";
 
+const updateCheckMessages = {
+  idle: "",
+  checking: "בודק עדכונים...",
+  "up-to-date": "האפליקציה מעודכנת.",
+  "update-available": "נמצא עדכון חדש לאפליקציה.",
+  unavailable: "בדיקת עדכונים אינה זמינה כרגע בדפדפן זה. ניתן לרענן את הדף.",
+  error: "בדיקת העדכונים נכשלה. בדוק את החיבור לאינטרנט ונסה שוב.",
+};
+
 export default function PWASettings() {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -20,6 +29,7 @@ export default function PWASettings() {
     isInstalled,
     getAppInfo,
     checkForUpdates,
+    updateCheckStatus,
     autoUpdateEnabled,
     toggleAutoUpdate,
     isInstallable,
@@ -106,11 +116,20 @@ export default function PWASettings() {
                 </button>
                 <button
                   onClick={checkForUpdates}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  disabled={updateCheckStatus === "checking"}
+                  aria-busy={updateCheckStatus === "checking"}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
                 >
-                  <FiRefreshCw className="h-4 w-4" />
-                  בדוק עדכונים
+                  <FiRefreshCw
+                    className={`h-4 w-4 ${updateCheckStatus === "checking" ? "animate-spin motion-reduce:animate-none" : ""}`}
+                  />
+                  {updateCheckStatus === "checking"
+                    ? updateCheckMessages.checking
+                    : "בדוק עדכונים"}
                 </button>
+                <p role="status" aria-live="polite" className="text-xs text-slate-600">
+                  {updateCheckMessages[updateCheckStatus]}
+                </p>
               </div>
             </div>
 

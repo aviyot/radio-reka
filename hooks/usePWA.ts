@@ -11,7 +11,17 @@ interface PWAState {
   autoUpdateEnabled: boolean;
 }
 
+type UpdateCheckStatus =
+  | "idle"
+  | "checking"
+  | "up-to-date"
+  | "update-available"
+  | "unavailable"
+  | "error";
+
 export const usePWA = () => {
+  const [updateCheckStatus, setUpdateCheckStatus] =
+    useState<UpdateCheckStatus>("idle");
   const [pwaState, setPwaState] = useState<PWAState>({
     isInstallable: false,
     isInstalled: false,
@@ -164,13 +174,29 @@ export const usePWA = () => {
     }));
   };
 
-  const checkForUpdates = () => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.getRegistration().then((registration) => {
-        if (registration) {
-          registration.update();
-        }
-      });
+  const checkForUpdates = async () => {
+    setUpdateCheckStatus("checking");
+    try {
+      if (!("serviceWorker" in navigator)) {
+        setUpdateCheckStatus("unavailable");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        setUpdateCheckStatus("unavailable");
+        return;
+      }
+
+      await registration.update();
+      setUpdateCheckStatus(
+        registration.installing || registration.waiting
+          ? "update-available"
+          : "up-to-date",
+      );
+    } catch (error) {
+      console.error("Error checking for updates:", error);
+      setUpdateCheckStatus("error");
     }
   };
 
@@ -223,6 +249,7 @@ export const usePWA = () => {
     installApp,
     updateApp,
     checkForUpdates,
+    updateCheckStatus,
     requestNotificationPermission,
     toggleAutoUpdate,
     subscribeToPush,
