@@ -1,6 +1,6 @@
-# Radio Reka Amharic - Next.js 15
+# Radio Reka Amharic - Next.js 16
 
-A Next.js 15 application for Israeli Radio Reka Amharic station streaming and show archives.
+A Next.js 16 application for Israeli Radio Reka Amharic station streaming and show archives.
 
 ## Features
 
@@ -14,7 +14,7 @@ A Next.js 15 application for Israeli Radio Reka Amharic station streaming and sh
 
 ### Prerequisites
 
-Make sure you have Node.js 18+ installed on your system.
+Make sure you have Node.js 20.9+ installed on your system.
 
 ### Installation
 
@@ -23,6 +23,9 @@ Make sure you have Node.js 18+ installed on your system.
    ```bash
    pnpm install
    ```
+
+Vercel currently selects pnpm 9 for this project. Keep `packages: ["."]` in
+`pnpm-workspace.yaml` so that pnpm 9 recognizes the single-project workspace.
 
 ### Development
 
@@ -64,8 +67,8 @@ pnpm start
 
 ## Technologies Used
 
-- Next.js 15
-- React 18
+- Next.js 16
+- React 19
 - TypeScript
 - CSS3
 
