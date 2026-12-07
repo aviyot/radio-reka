@@ -24,11 +24,15 @@ function createPlayer(initialShow = "amharit") {
   vm.runInNewContext(outputText, {
     exports,
     setTimeout() {},
+    Intl,
     require: (name) => {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "react-icons/fi") return {};
+      if (name === "./PlayingIndicator") return { default: () => null };
+      if (name === "../lib/supportInfo") return { setSelectedShowInfo() {} };
       if (name === "react") {
         return {
+          useRef: (current) => ({ current }),
           useState(initial) {
             const index = cursor++;
             if (!(index in states)) states[index] = initial;
@@ -118,4 +122,42 @@ test("selecting a time uses the date currently chosen in the dialog", () => {
     iframe(render()).props.src,
     "https://omny.fm/shows/evenign-news-amharit/20-7-2025/embed",
   );
+});
+
+const israelDate = (offsetDays) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - offsetDays);
+  return date.toISOString().slice(0, 10);
+};
+
+test("today and yesterday quick buttons set the dialog date", () => {
+  for (const [label, offset] of [["\u05d4\u05d9\u05d5\u05dd", 0], ["\u05d0\u05ea\u05de\u05d5\u05dc", 1]]) {
+    const render = createPlayer();
+    openDialog(render());
+    find(render(), (node) => node.type === "button" && node.key === label).props.onClick();
+    assert.equal(dateInput(render()).props.value, israelDate(offset));
+  }
+});
+
+test("clicking the backdrop closes the dialog but clicking inside does not", () => {
+  const render = createPlayer();
+  openDialog(render());
+  const backdrop = () =>
+    find(render(), (node) => node.props?.className?.includes?.("fixed inset-0"));
+  const dialog = find(backdrop(), (node) => node.props?.role === "dialog");
+  backdrop().props.onClick({ target: dialog, currentTarget: {} });
+  assert.ok(dateInput(render()));
+  const target = {};
+  backdrop().props.onClick({ target, currentTarget: target });
+  assert.equal(dateInput(render()), undefined);
+});
+
+test("selector label shows the weekday and no selection prefix", () => {
+  const render = createPlayer("amharit");
+  const label = find(
+    render(),
+    (node) => node.type === "button" && node.props.title && node.props.children?.[1]?.type === "span",
+  ).props.children[1].props.children.join("");
+  assert.equal(label, "\u05d1\u05d5\u05e7\u05e8 \u2022 \u05d9\u05d5\u05dd \u05e9\u05e0\u05d9 28.7.2025");
 });

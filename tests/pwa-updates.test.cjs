@@ -75,7 +75,9 @@ for (const readyState of ["complete", "loading"]) {
       windowListeners.get("load")();
     }
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(registrations, ["/sw.js"]);
+    assert.deepEqual(registrations, [
+      `/sw.js?v=${require("../package.json").version}`,
+    ]);
 
     registrationListeners.get("updatefound")?.();
     workerListeners.get("statechange")?.();

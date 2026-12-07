@@ -1,5 +1,6 @@
-// גרסה מסונכרנת עם package.json
-const APP_VERSION = "0.10.0";
+// הגרסה מגיעה מ-package.json דרך כתובת הרישום: /sw.js?v=<version>
+const APP_VERSION =
+  new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE_NAME = `radio-reka-${APP_VERSION}`;
 const STATIC_CACHE = `static-${APP_VERSION}`;
 const DYNAMIC_CACHE = `dynamic-${APP_VERSION}`;

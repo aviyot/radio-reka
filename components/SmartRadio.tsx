@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import LiveRadio from "./LiveRadio";
 import RecordedShows from "./RecordedShows";
 
+type ActivePlayer = "live" | "recorded" | null;
+
 interface SmartRadioProps {
   radioUrl: string;
 }
@@ -11,6 +13,7 @@ interface SmartRadioProps {
 export default function SmartRadio({ radioUrl }: SmartRadioProps) {
   const [latestShowTime, setLatestShowTime] = useState<string>("amharit");
   const [latestShowDate, setLatestShowDate] = useState<string>("");
+  const [activePlayer, setActivePlayer] = useState<ActivePlayer>(null);
 
   // פונקציה לבדיקה אם אנחנו בשעות שידור חי
   const isLiveBroadcastTime = useCallback(() => {
@@ -107,12 +110,27 @@ export default function SmartRadio({ radioUrl }: SmartRadioProps) {
     return () => clearInterval(interval);
   }, [getLatestCompletedShow, getLatestShowDate]);
 
+  const clearActivePlayer = useCallback(
+    (player: ActivePlayer) =>
+      setActivePlayer((current) => (current === player ? null : current)),
+    [],
+  );
+
   return (
-    <div className="flex flex-col gap-5 p-4">
-      <LiveRadio radioUrl={radioUrl} />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4">
+      <LiveRadio
+        radioUrl={radioUrl}
+        isActive={activePlayer === "live"}
+        onPlay={() => setActivePlayer("live")}
+        onStop={() => clearActivePlayer("live")}
+      />
       <RecordedShows
         initialDate={latestShowDate}
         initialShow={latestShowTime}
+        isActive={activePlayer === "recorded"}
+        shouldStop={activePlayer === "live"}
+        onPlay={() => setActivePlayer("recorded")}
+        onStop={() => clearActivePlayer("recorded")}
       />
     </div>
   );

@@ -34,7 +34,9 @@ export const usePWA = () => {
 
     const registerServiceWorker = async () => {
       try {
-        const registration = await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.register(
+          `/sw.js?v=${packageJson.version}`,
+        );
         console.log("SW registered: ", registration);
       } catch (registrationError) {
         console.log("SW registration failed: ", registrationError);
