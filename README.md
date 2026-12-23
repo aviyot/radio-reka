@@ -75,6 +75,11 @@ pnpm start
 ## Radio Features
 
 - **Live Stream**: Direct connection to KAN_REKA.mp3 stream
+- **Scheduled Live Playback**: Optional browser-local autoplay for three editable
+  Israel-time windows (06:00–07:00, 13:00–14:00, 19:00–20:00); disabled by
+  default, with playback starting 30 seconds before and stopping one minute
+  after each window. Browsers may block autoplay, in which case playback can be
+  started manually.
 - **Show Archives**: Integration with Omny.fm for show playback
 - **Time-based Navigation**: Automatic selection of current show time
 - **Date Selection**: Browse shows by date

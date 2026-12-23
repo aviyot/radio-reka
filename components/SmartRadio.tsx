@@ -1,37 +1,34 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import LiveRadio from "./LiveRadio";
 import RecordedShows from "./RecordedShows";
+import {
+  isValidLiveScheduleSettings,
+  isWithinBroadcastPlaybackWindow,
+  type LiveScheduleSettings,
+} from "../lib/liveSchedule";
 
 type ActivePlayer = "live" | "recorded" | null;
 
 interface SmartRadioProps {
   radioUrl: string;
+  liveSchedule: LiveScheduleSettings;
+  onLiveScheduleChange: Dispatch<SetStateAction<LiveScheduleSettings>>;
+  liveScheduleError: string | null;
 }
 
-export default function SmartRadio({ radioUrl }: SmartRadioProps) {
+export default function SmartRadio({
+  radioUrl,
+  liveSchedule,
+  onLiveScheduleChange,
+  liveScheduleError,
+}: SmartRadioProps) {
   const [latestShowTime, setLatestShowTime] = useState<string>("amharit");
   const [latestShowDate, setLatestShowDate] = useState<string>("");
   const [activePlayer, setActivePlayer] = useState<ActivePlayer>(null);
-
-  // פונקציה לבדיקה אם אנחנו בשעות שידור חי
-  const isLiveBroadcastTime = useCallback(() => {
-    const now = new Date();
-    const israelTime = new Date(
-      now.toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }),
-    );
-    const hour = israelTime.getHours();
-
-    // שעות שידור באמהרית: 6-7, 13-14, 19-20 (שעון ישראל)
-    const broadcastHours = [
-      { start: 6, end: 7 },
-      { start: 13, end: 14 },
-      { start: 19, end: 20 },
-    ];
-
-    return broadcastHours.some(({ start, end }) => hour >= start && hour < end);
-  }, []);
+  const [isScheduledTime, setIsScheduledTime] = useState(false);
 
   // פונקציה לקבלת זמן השידור האחרון שהסתיים
   const getLatestCompletedShow = useCallback(() => {
@@ -60,6 +57,25 @@ export default function SmartRadio({ radioUrl }: SmartRadioProps) {
     console.log("ברירת מחדל - שידור ערב");
     return "evenign-news-amharit"; // ברירת מחדל - השידור של אתמול ערב
   }, []);
+
+  useEffect(() => {
+    const updateScheduledTime = () => {
+      setIsScheduledTime(
+        isWithinBroadcastPlaybackWindow(new Date(), liveSchedule.windows),
+      );
+    };
+
+    updateScheduledTime();
+    const interval = window.setInterval(updateScheduledTime, 5_000);
+    window.addEventListener("focus", updateScheduledTime);
+    document.addEventListener("visibilitychange", updateScheduledTime);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", updateScheduledTime);
+      document.removeEventListener("visibilitychange", updateScheduledTime);
+    };
+  }, [liveSchedule.windows]);
 
   // פונקציה לקבלת תאריך השידור האחרון
   const getLatestShowDate = useCallback(() => {
@@ -121,6 +137,14 @@ export default function SmartRadio({ radioUrl }: SmartRadioProps) {
       <LiveRadio
         radioUrl={radioUrl}
         isActive={activePlayer === "live"}
+        shouldAutoPlay={
+          isValidLiveScheduleSettings(liveSchedule) &&
+          liveSchedule.autoPlayEnabled &&
+          isScheduledTime
+        }
+        liveSchedule={liveSchedule}
+        onLiveScheduleChange={onLiveScheduleChange}
+        liveScheduleError={liveScheduleError}
         onPlay={() => setActivePlayer("live")}
         onStop={() => clearActivePlayer("live")}
       />
