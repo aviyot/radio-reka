@@ -1,104 +1,57 @@
 # רדיו רקע אמהרית - PWA
 
-## מימוש PWA מלא
+## מימוש PWA
 
-האפליקציה כוללת מימוש מלא של Progressive Web App (PWA) עם התכונות הבאות:
+האפליקציה כוללת מימוש Progressive Web App (PWA) עם התכונות הבאות:
 
 ### תכונות PWA
 
 1. **התקנה** - האפליקציה ניתנת להתקנה על מכשירים ניידים ודסקטופ
-2. **עבודה אופליין** - תמיכה בעבודה ללא חיבור לאינטרנט
-3. **עדכונים אוטומטיים** - עדכון האפליקציה ברקע
-4. **שיתוף תוכן** - שיתוף קישורים בקלות
+2. **עבודה אופליין** - תמיכה בשמירת מעטפת האפליקציה (shell) במטמון
+3. **עדכונים אוטומטיים** - עדכון Service Worker ברקע ללא הפסקת ההאזנה
+4. **שיתוף תוכן** - שיתוף קישורים דרך Web Share API או העתקה ללוח עם משוב מובנה
 5. **מותאם לנייד** - עיצוב רספונסיבי מלא
 
-### הגדרות נדרשות
+### הרצה ובדיקה
 
 #### 1. הרצת האפליקציה
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-#### 2. בדיקת PWA
-בדפדפן:
-- פתח DevTools → Application
-- בדוק Lighthouse audit
-- נסה התקנה על מכשיר נייד
+#### 2. בניית פרודקשן ובדיקת PWA
+```bash
+pnpm build
+pnpm start
+```
 
-### קבצים שנוצרו
+בדפדפן:
+- פתח DevTools → Application לבדיקת Service Worker, Manifest ו-Storage
+- בדוק התקנה על מכשיר נייד
+
+### קבצים מרכזיים
 
 1. **Service Worker** - `public/sw.js`
 2. **Manifest** - `public/manifest.json`
 3. **PWA Hook** - `hooks/usePWA.ts`
-4. **רכיבי PWA**:
-   - `components/PWAStatus.tsx` - סטטוס והודעות
-   - `components/PWASettings.tsx` - הגדרות PWA
-   - `components/ShareButton.tsx` - כפתור שיתוף
-5. **API Routes**:
-   - `app/api/subscribe/route.ts` - הרשמה להתראות
-   - `app/api/push/route.ts` - שליחת התראות
-6. **הגדרות**:
-   - `browserconfig.xml` - הגדרות Windows
-   - `sitemap.xml` - מפת האתר
-   - `robots.txt` - הגדרות זחילה
+4. **רכיבי PWA ושיתוף**:
+   - `components/PWASettings.tsx` - תפריט ההגדרות (התקנה, שיתוף, תמיכה, גרסה)
+   - `components/ShareButton.tsx` - כפתור שיתוף / העתקת קישור
+   - `lib/share.ts` - לוגיקת שיתוף והעתקה ללוח
+5. **קבצים משלימים**:
+   - `public/browserconfig.xml` - הגדרות Windows
+   - `public/sitemap.xml` - מפת האתר
+   - `public/robots.txt` - הגדרות זחילה
 
-### איך להשתמש
+### ניהול גרסאות ועדכונים
 
-#### התקנה
-1. גש לאתר במכשיר הנייד
-2. הופיע banner התקנה או לחץ על כפתור "הוסף למסך הבית"
-3. האפליקציה תותקן כאפליקציה מקומית
-
-#### הגדרות
-1. לחץ על כפתור ההגדרות (⚙️) בתחתית המסך
-2. הצג מידע על האפליקציה
-3. בדוק סטטוס התקנה
-
-מספר הגרסה מוגדר במקום אחד בלבד – השדה `version` ב־`package.json`. התפריט מציג אותו ישירות, וה־Service Worker נרשם בכתובת `/sw.js?v=<version>` וקורא ממנה את הגרסה לשמות המטמון. לכן העלאת הגרסה ב־`package.json` מספיקה כדי שהדפדפן יתקין Service Worker חדש וינקה מטמונים ישנים.
+מספר הגרסה מוגדר במקום אחד בלבד – השדה `version` ב־`package.json`. התפריט ב-Header מציג אותו ישירות, וה־Service Worker נרשם בכתובת `/sw.js?v=<version>` וקורא ממנה את הגרסה לשמות המטמון. לכן העלאת הגרסה ב־`package.json` מספיקה כדי שהדפדפן יתקין Service Worker חדש וינקה מטמונים ישנים.
 
 העדכונים מנוהלים אוטומטית ברקע על ידי הדפדפן, ללא כפתור בדיקה או מתג עדכון. התקנת Service Worker חדש אינה מרעננת את הדף ואינה מפסיקה את ההאזנה. גרסת הממשק החדשה נטענת בפתיחה הבאה או ברענון יזום.
 
-#### שיתוף
-1. לחץ על כפתור השיתוף בתחתית האפליקציה
-2. בחר איך לשתף (WhatsApp, Email, etc.)
-
-### בדיקה
-
-#### Chrome DevTools
-1. פתח DevTools → Application
-2. בדוק:
-   - Service Workers
-   - Manifest
-   - Storage
-   - Push Notifications
-
-#### Lighthouse
-הרץ Lighthouse audit לבדיקת ציון PWA:
-```bash
-npm run build
-npm run start
-```
-
-### נקודות חשובות
-
-1. **HTTPS נדרש** - PWA עובד רק עם HTTPS
-2. **Service Worker** - מתעדכן אוטומטית
-3. **אייקונים** - ודא שכל האייקונים קיימים ב-`public/img/icons/`
-4. **מטא-תגים** - כל המטא-תגים מוגדרים ב-`layout.tsx`
-
-### שיפורים עתידיים (אופציונלי)
-
-1. **Push Notifications** - התראות על תכניות חדשות (דורש web-push)
-2. **Background Sync** - סנכרון נתונים ברקע
-3. **App Shortcuts** - קיצורי דרך במארז
-4. **Share Target** - קבלת תוכן משותף מאפליקציות אחרות
-
 ### הערות
 
-- **HTTPS נדרש** - PWA עובד רק עם HTTPS
-- **Service Worker** - מתעדכן אוטומטית
+- **HTTPS נדרש** - PWA עובד רק עם HTTPS (או `localhost` בפיתוח)
 - **אייקונים** - ודא שכל האייקונים קיימים ב-`public/img/icons/`
-- **Push Notifications** - כרגע מבוטלות, ניתן להפעיל בעתיד
-
-האפליקציה מוכנה לפרסום כ-PWA בסיסי ויעיל!
+- **מטא-תגים** - מוגדרים ב-`app/layout.tsx` דרך `metadata` ו-`viewport`

@@ -4,11 +4,12 @@ A Next.js 16 application for Israeli Radio Reka Amharic station streaming and sh
 
 ## Features
 
-- Live radio streaming
-- Show archives with date selection
-- Hebrew/Amharic interface
+- Live radio streaming with optional scheduled autoplay (Israel time)
+- Show archives with date and broadcast-window selection (Omny.fm)
+- Hebrew right-to-left (RTL) interface
+- Installable Progressive Web App (PWA) with offline shell caching
 - Responsive design
-- Google Analytics integration
+- Google Analytics (production only) and Vercel Analytics integration
 
 ## Getting Started
 
@@ -27,83 +28,62 @@ Make sure you have Node.js 20.9+ installed on your system.
 Vercel currently selects pnpm 9 for this project. Keep `packages: ["."]` in
 `pnpm-workspace.yaml` so that pnpm 9 recognizes the single-project workspace.
 
-### Development
+### Available Scripts
 
-Run the development server:
-
-```bash
-pnpm dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-### Build
-
-Build the application for production:
-
-```bash
-pnpm build
-```
-
-### Start Production Server
-
-Start the production server:
-
-```bash
-pnpm start
-```
+- `pnpm dev` — Run the development server at [http://localhost:3000](http://localhost:3000)
+- `pnpm build` — Build the application for production
+- `pnpm start` — Start the production server
+- `pnpm lint` — Run ESLint
+- `pnpm typecheck` — Run TypeScript type checking (`tsc --noEmit`)
+- `pnpm test` — Run unit tests (`node --test tests/*.test.cjs`)
 
 ## Project Structure
 
 ```
 /app
-  layout.tsx          # Root layout with metadata and Google Analytics
-  page.tsx           # Main page component
-  globals.css        # Global styles
-/public              # Static files
+  layout.tsx          # Root layout with Heebo font, metadata, and analytics
+  page.tsx            # Main page component
+  not-found.tsx       # 404 page
+  globals.css         # Global styles (Tailwind CSS v4)
+/components
+  Header.tsx          # Top header bar and settings menu trigger
+  SmartRadio.tsx      # Coordinates live and recorded playback
+  LiveRadio.tsx       # Live audio stream and schedule controls
+  RecordedShows.tsx   # Omny.fm archive player and show/date dialog
+  PWASettings.tsx     # App settings menu (install, share, support, version)
+  ShareButton.tsx     # Share / copy link button with inline feedback
+  PlayingIndicator.tsx# Active playback equalizer indicator
+/hooks
+  useLiveSchedule.ts  # localStorage-backed live schedule store
+  usePWA.ts           # Service worker registration and install prompt state
+/lib
+  liveSchedule.ts     # Schedule validation and playback window helpers
+  shows.ts            # Timezone-safe Israel broadcast date/show helpers
+  share.ts            # Web Share API / clipboard helper
+  supportInfo.ts      # WhatsApp support message builder
+/public
+  sw.js               # Service worker
+  manifest.json       # Web app manifest
   favicon.ico
-  /img               # Icons and images
+  /img/icons          # App icons
+/tests                # Node built-in test runner unit tests
 ```
-
-## Technologies Used
-
-- Next.js 16
-- React 19
-- TypeScript
-- CSS3
 
 ## Radio Features
 
-- **Live Stream**: Direct connection to KAN_REKA.mp3 stream
+- **Live Stream**: Direct connection to `KAN_REKA.mp3` stream with error/reconnect handling
 - **Scheduled Live Playback**: Optional browser-local autoplay for three editable
-  Israel-time windows (06:00–07:00, 13:00–14:00, 19:00–20:00); disabled by
+  Israel-time windows (`06:00–07:00`, `13:00–14:00`, `19:00–20:00`); disabled by
   default, with playback starting 30 seconds before and stopping one minute
   after each window. Browsers may block autoplay, in which case playback can be
   started manually.
-- **Show Archives**: Integration with Omny.fm for show playback
-- **Time-based Navigation**: Automatic selection of current show time
-- **Date Selection**: Browse shows by date
-- **Archive Selection**: Clicking Morning, Noon, or Evening applies the chosen show and the date in the dialog immediately. Date-only changes still require Apply.
+- **Show Archives**: Integration with Omny.fm for recorded show playback
+- **Time-based Selection**: Automatic selection of the latest completed broadcast in Israel time
+- **Archive Dialog**: Clicking Morning, Noon, or Evening applies the chosen show and the date in the dialog immediately. Date-only changes wait for Apply.
 - **Hebrew Interface**: Right-to-left layout support
 
-## Shows Schedule
+## Shows Schedule (Israel Time)
 
-- **בוקר (Morning)**: 6:15 - 14:00
-- **צהריים (Noon)**: 14:00 - 20:00  
-- **ערב (Evening)**: 20:00 - 23:59oject setup
-```
-pnpm install
-```
-
-### Compiles and hot-reloads for development
-```
-pnpm serve
-```
-
-### Compiles and minifies for production
-```
-pnpm build
-```
-
-### Customize configuration
-See [Configuration Reference](https://cli.vuejs.org/config/).
+- **בוקר (Morning)**: 06:00–07:00
+- **צהריים (Noon)**: 13:00–14:00
+- **ערב (Evening)**: 19:00–20:00
