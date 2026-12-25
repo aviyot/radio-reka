@@ -1,13 +1,10 @@
 // הגרסה מגיעה מ-package.json דרך כתובת הרישום: /sw.js?v=<version>
 const APP_VERSION =
   new URL(self.location.href).searchParams.get("v") || "dev";
-const CACHE_NAME = `radio-reka-${APP_VERSION}`;
 const STATIC_CACHE = `static-${APP_VERSION}`;
 const DYNAMIC_CACHE = `dynamic-${APP_VERSION}`;
 
 // URLs to cache on install
-// הסרתי מכאן את הפונטים החיצוניים כדי למנוע שגיאות CORS בהתקנה
-// הם יישמרו אוטומטית כשהמשתמש יגלוש (Runtime Caching)
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
@@ -20,16 +17,12 @@ const STATIC_ASSETS = [
 
 // Install
 self.addEventListener("install", (event) => {
-  console.log("[SW] Installing version:", APP_VERSION);
   self.skipWaiting();
 
   event.waitUntil(
     caches.open(STATIC_CACHE).then(async (cache) => {
-      console.log("[SW] Caching static assets...");
-
       const promises = STATIC_ASSETS.map(async (url) => {
         try {
-          // מנסים להביא את הקובץ
           const req = new Request(url, { cache: "reload" });
           const response = await fetch(req);
 
@@ -50,27 +43,26 @@ self.addEventListener("install", (event) => {
 
 // Activate
 self.addEventListener("activate", (event) => {
-  console.log("[SW] Activating version:", APP_VERSION);
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          // מוחק כל קאש ישן ששייך לאפליקציה הזו
-          if (
-            cacheName !== STATIC_CACHE &&
-            cacheName !== DYNAMIC_CACHE &&
-            (cacheName.startsWith("radio-reka") ||
-              cacheName.startsWith("static-") ||
-              cacheName.startsWith("dynamic-"))
-          ) {
-            console.log("[SW] Deleting old cache:", cacheName);
-            return caches.delete(cacheName);
-          }
-        }),
-      );
-    }),
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((cacheName) => {
+            if (
+              cacheName !== STATIC_CACHE &&
+              cacheName !== DYNAMIC_CACHE &&
+              (cacheName.startsWith("radio-reka") ||
+                cacheName.startsWith("static-") ||
+                cacheName.startsWith("dynamic-"))
+            ) {
+              return caches.delete(cacheName);
+            }
+          }),
+        ),
+      )
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 // Fetch Handler
@@ -78,15 +70,16 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // --- תיקון קריטי: סינון פרוטוקולים ---
   // מתעלם מכל מה שהוא לא http/https (כמו chrome-extension://)
   if (!url.protocol.startsWith("http")) return;
 
-  // 1. התעלם מבקשות שאינן GET
+  // התעלם מבקשות שאינן GET
   if (request.method !== "GET") return;
-  // 2.a התעלם מבקשות של קבצי Next.js דינמיים כדי לא לחסום את Webpack / Turbopack
+
+  // התעלם מקבצי Next.js דינמיים כדי לא לחסום את Webpack / Turbopack
   if (url.pathname.startsWith("/_next/")) return;
-  // 2. התעלם מסטרימינג של אודיו
+
+  // התעלם מסטרימינג של אודיו
   if (
     url.hostname.includes("streamtheworld.com") ||
     url.hostname.includes("omny.fm") ||
@@ -96,28 +89,35 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. אסטרטגיה לדפים (Navigation) - Network First
+  // ניווט (דפים) - Network First
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => caches.match("/") || caches.match(request)),
+      fetch(request).catch(
+        async () => (await caches.match(request)) || (await caches.match("/")),
+      ),
     );
     return;
   }
 
-  // 4. אסטרטגיה לקבצים סטטיים (תמונות, פונטים) - Cache First
+  // קבצים סטטיים (מקור זהה או Google Fonts בלבד) - Cache First
+  const isCacheableOrigin =
+    url.origin === self.location.origin ||
+    url.hostname === "fonts.googleapis.com" ||
+    url.hostname === "fonts.gstatic.com";
+
   if (
-    STATIC_ASSETS.includes(url.pathname) ||
-    request.destination === "image" ||
-    request.destination === "font" ||
-    request.destination === "style" ||
-    request.destination === "script"
+    isCacheableOrigin &&
+    (STATIC_ASSETS.includes(url.pathname) ||
+      request.destination === "image" ||
+      request.destination === "font" ||
+      request.destination === "style" ||
+      request.destination === "script")
   ) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
 
         return fetch(request).then((networkResponse) => {
-          // שומרים בקאש רק אם התשובה תקינה (וגם סטטוס 0 לפונטים זה בסדר ברמת Runtime)
           if (
             networkResponse.ok ||
             (networkResponse.status === 0 && networkResponse.type === "opaque")
@@ -134,27 +134,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 5. ברירת מחדל
+  // ברירת מחדל
   event.respondWith(
     caches.match(request).then((response) => response || fetch(request)),
   );
-});
-
-// Background Sync
-self.addEventListener("sync", (event) => {
-  if (event.tag === "background-sync") {
-    console.log("[SW] Background sync triggered");
-  }
-});
-
-self.addEventListener("message", (event) => {
-  if (!event.data) return;
-
-  if (event.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
-
-  if (event.data.type === "GET_VERSION" && event.ports?.[0]) {
-    event.ports[0].postMessage({ version: APP_VERSION });
-  }
 });

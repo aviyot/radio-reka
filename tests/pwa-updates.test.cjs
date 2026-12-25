@@ -16,6 +16,7 @@ const { outputText } = ts.transpileModule(source, {
 for (const readyState of ["complete", "loading"]) {
   test(`registers automatic updates without reloading the page (${readyState})`, async () => {
     const effects = [];
+    const subscriptions = [];
     const windowListeners = new Map();
     const registrationListeners = new Map();
     const workerListeners = new Map();
@@ -34,10 +35,11 @@ for (const readyState of ["complete", "loading"]) {
     vm.runInNewContext(outputText, {
       exports,
       process: { env: { NODE_ENV: "production" } },
-      console: { log() {} },
+      console: { log() {}, warn() {} },
       document: { readyState },
       navigator: {
         userAgent: "",
+        onLine: true,
         serviceWorker: {
           controller: {},
           register: async (url) => {
@@ -48,7 +50,11 @@ for (const readyState of ["complete", "loading"]) {
       },
       window: {
         navigator: {},
-        matchMedia: () => ({ matches: false }),
+        matchMedia: () => ({
+          matches: false,
+          addEventListener() {},
+          removeEventListener() {},
+        }),
         location: { reload: () => reloads++ },
         addEventListener: (type, callback) => windowListeners.set(type, callback),
         removeEventListener: (type) => windowListeners.delete(type),
@@ -60,6 +66,10 @@ for (const readyState of ["complete", "loading"]) {
             useEffect: (effect) => effects.push(effect),
             useMemo: (callback) => callback(),
             useRef: (current) => ({ current }),
+            useSyncExternalStore: (subscribe, getSnapshot) => {
+              subscriptions.push(subscribe);
+              return getSnapshot();
+            },
           };
         }
         if (name === "../package.json") return require("../package.json");
@@ -68,7 +78,10 @@ for (const readyState of ["complete", "loading"]) {
     });
 
     exports.usePWA();
-    const cleanups = effects.map((effect) => effect());
+    const cleanups = [
+      ...subscriptions.map((subscribe) => subscribe(() => {})),
+      ...effects.map((effect) => effect()),
+    ];
     if (readyState === "loading") {
       assert.deepEqual(registrations, []);
       assert.equal(typeof windowListeners.get("load"), "function");

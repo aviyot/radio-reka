@@ -1,45 +1,84 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import packageJson from "../package.json";
 
-interface PWAState {
-  isInstallable: boolean;
-  isInstalled: boolean;
-  isOnline: boolean;
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export const usePWA = () => {
-  const [pwaState, setPwaState] = useState<PWAState>({
-    isInstallable: false,
-    isInstalled: false,
-    isOnline: true,
-  });
+interface NavigatorWithStandalone extends Navigator {
+  standalone?: boolean;
+}
 
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+let hasRegisteredSW = false;
+
+const subscribeOnline = (callback: () => void) => {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+};
+
+const getOnlineSnapshot = () =>
+  typeof navigator !== "undefined" ? navigator.onLine : true;
+
+const getServerOnlineSnapshot = () => true;
+
+const getInstalledSnapshot = () => {
+  if (typeof window === "undefined") return false;
+  const isStandalone = window.matchMedia(
+    "(display-mode: standalone)",
+  ).matches;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isInStandaloneMode =
+    (window.navigator as NavigatorWithStandalone).standalone === true;
+  return isStandalone || (isIOS && isInStandaloneMode);
+};
+
+const getServerInstalledSnapshot = () => false;
+
+const subscribeInstalled = (callback: () => void) => {
+  const mediaQuery = window.matchMedia?.("(display-mode: standalone)");
+  window.addEventListener("appinstalled", callback);
+  mediaQuery?.addEventListener?.("change", callback);
+  return () => {
+    window.removeEventListener("appinstalled", callback);
+    mediaQuery?.removeEventListener?.("change", callback);
+  };
+};
+
+export const usePWA = () => {
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    getOnlineSnapshot,
+    getServerOnlineSnapshot,
+  );
+  const isInstalled = useSyncExternalStore(
+    subscribeInstalled,
+    getInstalledSnapshot,
+    getServerInstalledSnapshot,
+  );
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
   const isProduction = useMemo(() => process.env.NODE_ENV === "production", []);
 
   useEffect(() => {
-    // Check if app is installed
-    const isStandalone = window.matchMedia(
-      "(display-mode: standalone)",
-    ).matches;
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const isInStandaloneMode = (window.navigator as any).standalone === true;
-
-    setPwaState((prev) => ({
-      ...prev,
-      isInstalled: isStandalone || (isIOS && isInStandaloneMode),
-    }));
+    if (!("serviceWorker" in navigator) || hasRegisteredSW) return;
 
     const registerServiceWorker = async () => {
+      if (hasRegisteredSW) return;
+      hasRegisteredSW = true;
       try {
-        const registration = await navigator.serviceWorker.register(
+        await navigator.serviceWorker.register(
           `/sw.js?v=${packageJson.version}`,
         );
-        console.log("SW registered: ", registration);
       } catch (registrationError) {
-        console.log("SW registration failed: ", registrationError);
+        hasRegisteredSW = false;
+        console.warn("SW registration failed:", registrationError);
       }
     };
 
@@ -48,19 +87,16 @@ export const usePWA = () => {
       await Promise.all(
         registrations.map((registration) => registration.unregister()),
       );
-      console.log("Unregistered existing service workers.");
     };
 
-    if ("serviceWorker" in navigator) {
-      if (isProduction) {
-        if (document.readyState === "complete") {
-          void registerServiceWorker();
-        } else {
-          window.addEventListener("load", registerServiceWorker);
-        }
+    if (isProduction) {
+      if (document.readyState === "complete") {
+        void registerServiceWorker();
       } else {
-        void unregisterServiceWorkers();
+        window.addEventListener("load", registerServiceWorker);
       }
+    } else {
+      void unregisterServiceWorkers();
     }
 
     return () => {
@@ -69,110 +105,38 @@ export const usePWA = () => {
   }, [isProduction]);
 
   useEffect(() => {
-    // Handle install prompt
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e);
-      setPwaState((prev) => ({ ...prev, isInstallable: true }));
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
-    // Handle app installed
     const handleAppInstalled = () => {
-      console.log("PWA was installed");
-      setPwaState((prev) => ({
-        ...prev,
-        isInstalled: true,
-        isInstallable: false,
-      }));
       setDeferredPrompt(null);
     };
 
-    // Handle online/offline status
-    const handleOnline = () =>
-      setPwaState((prev) => ({ ...prev, isOnline: true }));
-    const handleOffline = () =>
-      setPwaState((prev) => ({ ...prev, isOnline: false }));
-
-    // Add event listeners
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
 
-    // Cleanup
     return () => {
       window.removeEventListener(
         "beforeinstallprompt",
         handleBeforeInstallPrompt,
       );
       window.removeEventListener("appinstalled", handleAppInstalled);
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
     };
   }, []);
 
   const installApp = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choiceResult = await deferredPrompt.userChoice;
-      if (choiceResult.outcome === "accepted") {
-        console.log("User accepted the install prompt");
-      }
-      setDeferredPrompt(null);
-      setPwaState((prev) => ({ ...prev, isInstallable: false }));
-    }
-  };
-
-  // Request notification permission (disabled for now)
-  const requestNotificationPermission = async () => {
-    // Push notifications are disabled
-    console.log("Push notifications are currently disabled");
-    return false;
-  };
-
-  // Subscribe to push notifications (disabled for now)
-  const subscribeToPush = async () => {
-    // Push notifications are disabled
-    console.log("Push notifications are currently disabled");
-    return null;
-  };
-
-  // Share content
-  const shareContent = async (title: string, text: string, url: string) => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title,
-          text,
-          url,
-        });
-      } catch (error) {
-        console.error("Error sharing content:", error);
-      }
-    } else {
-      // Fallback to clipboard
-      if (navigator.clipboard) {
-        try {
-          await navigator.clipboard.writeText(url);
-          alert("הקישור הועתק ללוח");
-        } catch (error) {
-          console.error("Error copying to clipboard:", error);
-        }
-      }
-    }
-  };
-
-  // Get app info
-  const getAppInfo = async () => {
-    return { version: packageJson.version };
+    if (!deferredPrompt) return;
+    await deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
   };
 
   return {
-    ...pwaState,
+    isInstallable: deferredPrompt !== null,
+    isInstalled,
+    isOnline,
     installApp,
-    requestNotificationPermission,
-    subscribeToPush,
-    shareContent,
-    getAppInfo,
   };
 };

@@ -16,7 +16,18 @@ const { outputText } = ts.transpileModule(source, {
   },
 });
 
-function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
+const DEFAULT_WINDOWS = [
+  { start: "06:00", end: "07:00" },
+  { start: "13:00", end: "14:00" },
+  { start: "19:00", end: "20:00" },
+];
+
+function createRadio({
+  rejectPlay = false,
+  isValid = true,
+  liveScheduleError = null,
+  onLiveScheduleChange,
+} = {}) {
   const exports = {};
   const refs = [];
   const states = [];
@@ -28,7 +39,9 @@ function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
   let playCountFromProps = 0;
   const audio = {
     paused: true,
+    readyState: 0,
     handlers: {},
+    load() {},
     play() {
       playCount += 1;
       if (rejectPlay) return Promise.reject(new Error("NotAllowedError"));
@@ -42,14 +55,15 @@ function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
       this.handlers.onPause();
     },
   };
-  const liveSchedule = {
+  let liveSchedule = {
     autoPlayEnabled: false,
-    windows: [
-      { start: "06:00", end: "07:00" },
-      { start: "13:00", end: "14:00" },
-      { start: "19:00", end: "20:00" },
-    ],
+    windows: DEFAULT_WINDOWS.map((w) => ({ ...w })),
   };
+  const scheduleChangeHandler =
+    onLiveScheduleChange ??
+    ((update) => {
+      liveSchedule = typeof update === "function" ? update(liveSchedule) : update;
+    });
   const jsx = (type, props, key) => ({ type, props, key });
 
   vm.runInNewContext(outputText, {
@@ -57,10 +71,20 @@ function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
     require(name) {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "react-icons/fi") {
-        return { FiClock: () => null, FiRadio: () => null };
+        return {
+          FiClock: () => null,
+          FiRadio: () => null,
+          FiRotateCcw: () => null,
+        };
       }
       if (name === "../lib/liveSchedule") {
-        return { isValidLiveScheduleSettings: () => true };
+        return {
+          DEFAULT_LIVE_SCHEDULE_SETTINGS: {
+            autoPlayEnabled: false,
+            windows: DEFAULT_WINDOWS,
+          },
+          isValidLiveScheduleSettings: () => isValid,
+        };
       }
       if (name === "./PlayingIndicator") return { default: () => null };
       if (name === "react") {
@@ -108,8 +132,8 @@ function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
       isActive: false,
       shouldAutoPlay: nextShouldAutoPlay,
       liveSchedule,
-      onLiveScheduleChange() {},
-      liveScheduleError: null,
+      onLiveScheduleChange: scheduleChangeHandler,
+      liveScheduleError,
       onPlay: () => {
         playCountFromProps += 1;
       },
@@ -127,6 +151,10 @@ function createRadio({ shouldAutoPlay = false, rejectPlay = false } = {}) {
   return {
     audio,
     render,
+    setSchedule: (next) => {
+      liveSchedule = next;
+    },
+    getSchedule: () => liveSchedule,
     getPlayCount: () => playCount,
     getStopCount: () => stopCount,
     getPlayCountFromProps: () => playCountFromProps,
@@ -144,6 +172,16 @@ function find(node, predicate) {
   }
   if (predicate(node)) return node;
   return find(node.props?.children, predicate);
+}
+
+function findAll(node, predicate, results = []) {
+  if (!node || typeof node !== "object") return results;
+  if (Array.isArray(node)) {
+    for (const child of node) findAll(child, predicate, results);
+    return results;
+  }
+  if (predicate(node)) results.push(node);
+  return findAll(node.props?.children, predicate, results);
 }
 
 test("scheduled playback starts at the active window and stops after it", () => {
@@ -189,7 +227,7 @@ test("schedule controls are available beside the live broadcast heading", () => 
   assert.ok(find(settings, (node) => node.props?.children === "צהריים"));
 });
 
-test("autoplay rejection is reported and manual play remains available", async () => {
+test("autoplay rejection is reported, hides after window ends, and manual play works", async () => {
   const radio = createRadio({ rejectPlay: true });
   const tree = radio.render(true);
   await Promise.resolve();
@@ -198,10 +236,75 @@ test("autoplay rejection is reported and manual play remains available", async (
     find(updatedTree, (node) => node.props?.role === "status")?.props.children,
     "הדפדפן חסם הפעלה אוטומטית. לחצו על ניגון כדי להתחיל להאזין.",
   );
+
+  // Error hides when scheduled window ends
+  const afterWindowTree = radio.render(false);
+  assert.equal(
+    find(afterWindowTree, (node) => node.props?.role === "status"),
+    undefined,
+  );
+
   const audioNode = find(tree, (node) => node.type === "audio");
   radio.audio.paused = false;
   audioNode.props.onPlay();
   assert.equal(radio.getPlayCountFromProps(), 1);
   radio.render(false);
   assert.equal(radio.audio.paused, true);
+});
+
+test("renders a single validation alert when settings are invalid and store reports an error", () => {
+  const radio = createRadio({
+    isValid: false,
+    liveScheduleError: "יש להגדיר שלושה טווחי שעות תקינים שאינם חופפים.",
+  });
+  const tree = radio.render(false);
+  find(
+    tree,
+    (node) =>
+      node.type === "button" &&
+      node.props?.["aria-controls"] === "live-schedule-settings",
+  ).props.onClick();
+
+  const expandedTree = radio.render(false);
+  const settings = find(
+    expandedTree,
+    (node) => node.props?.id === "live-schedule-settings",
+  );
+  const alerts = findAll(settings, (node) => node.props?.role === "alert");
+  assert.equal(alerts.length, 1);
+});
+
+test("reset button restores default windows while preserving autoPlayEnabled", () => {
+  const radio = createRadio();
+  radio.setSchedule({
+    autoPlayEnabled: true,
+    windows: [
+      { start: "05:00", end: "06:00" },
+      { start: "12:00", end: "13:00" },
+      { start: "18:00", end: "19:00" },
+    ],
+  });
+  const tree = radio.render(false);
+  find(
+    tree,
+    (node) =>
+      node.type === "button" &&
+      node.props?.["aria-controls"] === "live-schedule-settings",
+  ).props.onClick();
+
+  const expandedTree = radio.render(false);
+  const resetButton = find(
+    expandedTree,
+    (node) =>
+      node.type === "button" &&
+      find(node, (child) => child.props?.children === "איפוס לברירת מחדל"),
+  );
+  assert.ok(resetButton);
+  resetButton.props.onClick();
+
+  assert.equal(radio.getSchedule().autoPlayEnabled, true);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(radio.getSchedule().windows)),
+    DEFAULT_WINDOWS,
+  );
 });
