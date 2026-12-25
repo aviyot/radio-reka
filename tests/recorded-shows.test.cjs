@@ -5,6 +5,14 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
+const showsSource = readFileSync(
+  path.join(__dirname, "..", "lib", "shows.ts"),
+  "utf8",
+);
+const showsOutput = ts.transpileModule(showsSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText;
+
 const source = readFileSync(
   path.join(__dirname, "..", "components", "RecordedShows.tsx"),
   "utf8",
@@ -16,7 +24,14 @@ const { outputText } = ts.transpileModule(source, {
   },
 });
 
-function createPlayer(initialShow = "amharit") {
+function createPlayer(initialShow = "amharit", initialDate = "2025-07-28") {
+  const showsExports = {};
+  vm.runInNewContext(showsOutput, {
+    exports: showsExports,
+    Intl,
+    Date,
+  });
+
   const states = [];
   let cursor = 0;
   const exports = {};
@@ -24,12 +39,14 @@ function createPlayer(initialShow = "amharit") {
   vm.runInNewContext(outputText, {
     exports,
     setTimeout() {},
+    clearTimeout() {},
     Intl,
     require: (name) => {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (name === "react-icons/fi") return {};
       if (name === "./PlayingIndicator") return { default: () => null };
       if (name === "../lib/supportInfo") return { setSelectedShowInfo() {} };
+      if (name === "../lib/shows") return showsExports;
       if (name === "react") {
         return {
           useRef: (current) => ({ current }),
@@ -51,9 +68,9 @@ function createPlayer(initialShow = "amharit") {
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  return () => {
+  return (nextProps = {}) => {
     cursor = 0;
-    return exports.default({ initialShow });
+    return exports.default({ initialShow, initialDate, ...nextProps });
   };
 }
 
@@ -121,6 +138,23 @@ test("selecting a time uses the date currently chosen in the dialog", () => {
   assert.equal(
     iframe(render()).props.src,
     "https://omny.fm/shows/evenign-news-amharit/20-7-2025/embed",
+  );
+});
+
+test("prop updates do not overwrite a user's manual date or show selection", () => {
+  const render = createPlayer("amharit", "2025-07-28");
+  openDialog(render());
+  dateInput(render()).props.onChange({ target: { value: "2025-07-20" } });
+  find(render(), (node) => node.type === "button" && node.key === "kan-amhari-noon")
+    .props.onClick();
+
+  const treeAfterPropChange = render({
+    initialShow: "evenign-news-amharit",
+    initialDate: "2025-07-29",
+  });
+  assert.equal(
+    iframe(treeAfterPropChange).props.src,
+    "https://omny.fm/shows/kan-amhari-noon/20-7-2025/embed",
   );
 });
 

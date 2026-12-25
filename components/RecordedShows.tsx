@@ -12,6 +12,15 @@ import {
 } from "react-icons/fi";
 import PlayingIndicator from "./PlayingIndicator";
 import { setSelectedShowInfo } from "../lib/supportInfo";
+import {
+  SHOW_IDS,
+  formatHebrewDisplayDate,
+  formatOmnyDate,
+  getAdjustedShowDate,
+  getIsraelDateString,
+  getShowName,
+  type ShowId,
+} from "../lib/shows";
 
 interface RecordedShowsProps {
   initialDate?: string;
@@ -24,29 +33,11 @@ interface RecordedShowsProps {
 
 const OMNY_ORIGIN = "https://omny.fm";
 const PLAYER_JS = { context: "player.js", version: "0.0.11" };
-const HEBREW_WEEKDAYS = [
-  "יום ראשון",
-  "יום שני",
-  "יום שלישי",
-  "יום רביעי",
-  "יום חמישי",
-  "יום שישי",
-  "שבת",
-];
 
-const getIsraelDateString = (offsetDays = 0) => {
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jerusalem",
-  }).format(new Date());
-  const date = new Date(`${today}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - offsetDays);
-  return date.toISOString().slice(0, 10);
-};
-
-const showIcons = {
-  amharit: <FiSun className="button-icon" />,
-  "kan-amhari-noon": <FiCoffee className="button-icon" />,
-  "evenign-news-amharit": <FiMoon className="button-icon" />,
+const showIcons: Record<ShowId, React.ReactNode> = {
+  amharit: <FiSun className="h-4 w-4" />,
+  "kan-amhari-noon": <FiCoffee className="h-4 w-4" />,
+  "evenign-news-amharit": <FiMoon className="h-4 w-4" />,
 };
 
 export default function RecordedShows({
@@ -57,11 +48,12 @@ export default function RecordedShows({
   onPlay,
   onStop,
 }: RecordedShowsProps) {
-  const [selectedDate, setSelectedDate] = useState("2025-07-28");
-  const [selectedShow, setSelectedShow] = useState(initialShow);
-  const [dialogDate, setDialogDate] = useState("2025-07-28");
-  const [isLoading, setIsLoading] = useState(false);
-  const [userHasSelectedShow, setUserHasSelectedShow] = useState(false);
+  const [userSelection, setUserSelection] = useState<{
+    date: string;
+    show: string;
+  } | null>(null);
+  const [dialogDate, setDialogDate] = useState("");
+  const [loadingIframeKey, setLoadingIframeKey] = useState<string | null>(null);
   const [isShowDialogOpen, setIsShowDialogOpen] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -73,131 +65,17 @@ export default function RecordedShows({
     callbacksRef.current = { onPlay, onStop };
   }, [onPlay, onStop]);
 
-  const getLatestShowForDate = useCallback((dateValue: string) => {
-    const selectedDateObj = new Date(dateValue);
-    if (isNaN(selectedDateObj.getTime())) return "evenign-news-amharit";
+  const todayDate = getIsraelDateString();
+  const yesterdayDate = getIsraelDateString(1);
+  const selectedDate = userSelection?.date ?? (initialDate || todayDate);
+  const selectedShow = userSelection?.show ?? initialShow;
 
-    const now = new Date();
-    const israelTime = new Date(
-      now.toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }),
-    );
-    const currentHour = israelTime.getHours();
-    const isToday =
-      selectedDateObj.toDateString() === israelTime.toDateString();
-
-    if (!isToday) return "evenign-news-amharit";
-    if (currentHour >= 19) return "evenign-news-amharit";
-    if (currentHour >= 13) return "kan-amhari-noon";
-    if (currentHour >= 6) return "amharit";
-    return "evenign-news-amharit";
-  }, []);
-
-  useEffect(() => {
-    if (initialDate) {
-      setSelectedDate(initialDate);
-    } else {
-      const today = new Date();
-      const year = today.getFullYear();
-      const month = String(today.getMonth() + 1).padStart(2, "0");
-      const day = String(today.getDate()).padStart(2, "0");
-      setSelectedDate(`${year}-${month}-${day}`);
-    }
-  }, [initialDate]);
-
-  useEffect(() => {
-    if (initialShow && initialShow !== selectedShow && !userHasSelectedShow) {
-      setSelectedShow(initialShow);
-    }
-  }, [initialShow, selectedShow, userHasSelectedShow]);
-
-  useEffect(() => {
-    if (!selectedDate || userHasSelectedShow || initialShow) return;
-
-    const latestShow = getLatestShowForDate(selectedDate);
-    if (latestShow !== selectedShow) {
-      setSelectedShow(latestShow);
-    }
-  }, [
-    selectedDate,
-    selectedShow,
-    userHasSelectedShow,
-    initialShow,
-    getLatestShowForDate,
-  ]);
-
-  const getAdjustedDate = useCallback(() => {
-    if (!selectedDate) return selectedDate;
-
-    const now = new Date();
-    const israelTime = new Date(
-      now.toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }),
-    );
-    const currentHour = israelTime.getHours();
-
-    const selectedDateObj = new Date(selectedDate);
-    const isToday =
-      selectedDateObj.toDateString() === israelTime.toDateString();
-
-    const showStartHours = {
-      amharit: 6,
-      "kan-amhari-noon": 13,
-      "evenign-news-amharit": 19,
-    };
-
-    const startHour =
-      showStartHours[selectedShow as keyof typeof showStartHours] || 0;
-
-    if (isToday && currentHour < startHour) {
-      const yesterday = new Date(selectedDateObj);
-      yesterday.setDate(yesterday.getDate() - 1);
-      const year = yesterday.getFullYear();
-      const month = String(yesterday.getMonth() + 1).padStart(2, "0");
-      const day = String(yesterday.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    }
-
-    return selectedDate;
-  }, [selectedDate, selectedShow]);
-
-  const getIframeDate = useCallback(() => {
-    const adjustedDate = getAdjustedDate();
-    if (!adjustedDate) return "";
-    const date = new Date(adjustedDate);
-    if (isNaN(date.getTime())) {
-      const today = new Date();
-      return `${today.getDate()}-${today.getMonth() + 1}-${today.getFullYear()}`;
-    }
-    const day = date.getDate();
-    const month = date.getMonth() + 1;
-    const year = date.getFullYear();
-    return `${day}-${month}-${year}`;
-  }, [getAdjustedDate]);
-
-  const getDisplayDate = useCallback(() => {
-    const adjustedDate = getAdjustedDate();
-    if (!adjustedDate) return "טוען...";
-    const date = new Date(adjustedDate);
-    if (isNaN(date.getTime())) return "תאריך לא תקין";
-    const day = date.getDate();
-    const month = date.getMonth() + 1;
-    const year = date.getFullYear();
-    return `${HEBREW_WEEKDAYS[date.getDay()]} ${day}.${month}.${year}`;
-  }, [getAdjustedDate]);
-
-  const iframeUrl = `https://omny.fm/shows/${selectedShow}/${getIframeDate()}/embed`;
-
-  const getShowName = (show: string) => {
-    switch (show) {
-      case "amharit":
-        return "בוקר";
-      case "kan-amhari-noon":
-        return "צהריים";
-      case "evenign-news-amharit":
-        return "ערב";
-      default:
-        return show;
-    }
-  };
+  const adjustedDate = getAdjustedShowDate(selectedDate, selectedShow);
+  const selectedShowLabel = getShowName(selectedShow);
+  const selectedDateLabel = formatHebrewDisplayDate(adjustedDate);
+  const iframeUrl = `https://omny.fm/shows/${selectedShow}/${formatOmnyDate(adjustedDate)}/embed`;
+  const iframeKey = `${selectedShow}-${selectedDate}-${reloadCount}`;
+  const isLoading = loadingIframeKey === iframeKey;
 
   const openSelectionDialog = () => {
     setDialogDate(selectedDate);
@@ -210,24 +88,16 @@ export default function RecordedShows({
       return;
     }
 
-    const hasChanges =
-      dialogDate !== selectedDate || show !== selectedShow;
+    const hasChanges = dialogDate !== selectedDate || show !== selectedShow;
 
     if (hasChanges) {
-      setIsLoading(true);
-      setSelectedDate(dialogDate);
-      setSelectedShow(show);
-      setUserHasSelectedShow(true);
-      setTimeout(() => setIsLoading(false), 500);
+      setUserSelection({ date: dialogDate, show });
+      setLoadingIframeKey(`${show}-${dialogDate}-${reloadCount}`);
     }
 
     setIsShowDialogOpen(false);
   };
 
-  const shows = ["amharit", "kan-amhari-noon", "evenign-news-amharit"];
-  const iframeKey = `${selectedShow}-${selectedDate}-${reloadCount}`;
-  const todayDate = getIsraelDateString();
-  const yesterdayDate = getIsraelDateString(1);
   const quickDates = [
     { label: "היום", value: todayDate },
     { label: "אתמול", value: yesterdayDate },
@@ -235,8 +105,6 @@ export default function RecordedShows({
 
   const closeDialog = () => setIsShowDialogOpen(false);
 
-  const selectedShowLabel = getShowName(selectedShow);
-  const selectedDateLabel = getDisplayDate();
   useEffect(() => {
     setSelectedShowInfo({ show: selectedShowLabel, date: selectedDateLabel });
   }, [selectedShowLabel, selectedDateLabel]);
@@ -276,7 +144,8 @@ export default function RecordedShows({
       }
       let data: { context?: string; event?: string };
       try {
-        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        data =
+          typeof event.data === "string" ? JSON.parse(event.data) : event.data;
       } catch {
         return;
       }
@@ -341,11 +210,10 @@ export default function RecordedShows({
   }, [shouldStop, postToPlayer]);
 
   useEffect(() => {
-    if (!selectedDate) return;
-    setIsLoading(true);
-    const timer = setTimeout(() => setIsLoading(false), 1000);
+    if (!loadingIframeKey) return;
+    const timer = setTimeout(() => setLoadingIframeKey(null), 1500);
     return () => clearTimeout(timer);
-  }, [iframeUrl, selectedShow, selectedDate]);
+  }, [loadingIframeKey]);
 
   return (
     <section className="rounded-[2rem] bg-white shadow-xl ring-1 ring-slate-200 overflow-hidden">
@@ -356,7 +224,7 @@ export default function RecordedShows({
             <FiCalendar className="h-5 w-5 text-slate-500" />
             <div className="flex items-center gap-2">
               <div className="font-bold">תוכניות מוקלטות</div>
-              <div className="text-sm text-slate-500">{getDisplayDate()}</div>
+              <div className="text-sm text-slate-500">{selectedDateLabel}</div>
             </div>
           </div>
         </div>
@@ -367,11 +235,11 @@ export default function RecordedShows({
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-[1.75rem] bg-white/90 p-6 text-slate-700">
             <FiRefreshCw className="h-7 w-7 text-sky-600" />
             <div className="text-base font-semibold">
-              טוען תוכנית {getShowName(selectedShow)}
+              טוען תוכנית {selectedShowLabel}
             </div>
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <FiClock className="h-4 w-4" />
-              <span>{getDisplayDate()}</span>
+              <span>{selectedDateLabel}</span>
             </div>
           </div>
         )}
@@ -379,15 +247,15 @@ export default function RecordedShows({
         <iframe
           ref={iframeRef}
           key={iframeKey}
-          className=" w-full h-44  border-0 bg-white"
+          className="w-full h-44 border-0 bg-white"
           src={iframeUrl}
-          title={`תוכנית מוקלטת - ${getShowName(selectedShow)}`}
+          title={`תוכנית מוקלטת - ${selectedShowLabel}`}
           loading="eager"
           onLoad={() => {
-            setIsLoading(false);
+            setLoadingIframeKey(null);
           }}
           onError={() => {
-            setIsLoading(false);
+            setLoadingIframeKey(null);
           }}
           allow="autoplay; encrypted-media"
         />
@@ -402,9 +270,9 @@ export default function RecordedShows({
             title="בחר תוכנית ותאריך"
             disabled={isLoading}
           >
-            {showIcons[selectedShow as keyof typeof showIcons]}
+            {showIcons[selectedShow as ShowId]}
             <span>
-              {getShowName(selectedShow)} • {getDisplayDate()}
+              {selectedShowLabel} • {selectedDateLabel}
             </span>
           </button>
         </div>
@@ -432,7 +300,7 @@ export default function RecordedShows({
                   בחירת תוכנית ותאריך
                 </div>
                 <div className="text-sm text-slate-500">
-                  נבחר כרגע: {getShowName(selectedShow)} • {getDisplayDate()}
+                  נבחר כרגע: {selectedShowLabel} • {selectedDateLabel}
                 </div>
               </div>
               <button
@@ -456,6 +324,7 @@ export default function RecordedShows({
                 <input
                   id="recorded-date-picker"
                   type="date"
+                  max={todayDate}
                   className="min-w-0 flex-1 rounded-2xl border border-slate-300 bg-white py-2 px-3 text-slate-700 outline-none transition focus:border-sky-500 focus:ring-4 focus:ring-sky-100"
                   style={{ direction: "ltr", textAlign: "left" }}
                   value={dialogDate}
@@ -481,8 +350,7 @@ export default function RecordedShows({
             </div>
 
             <div className="space-y-2">
-              {shows.map((show) => {
-                const iconKey = show as keyof typeof showIcons;
+              {SHOW_IDS.map((show) => {
                 const isSelected = selectedShow === show;
                 return (
                   <button
@@ -498,7 +366,7 @@ export default function RecordedShows({
                     disabled={isLoading}
                   >
                     <span className="flex items-center gap-2">
-                      {showIcons[iconKey]}
+                      {showIcons[show]}
                       {getShowName(show)}
                     </span>
                     {isSelected && <span>✓</span>}
@@ -519,12 +387,6 @@ export default function RecordedShows({
           </div>
         </div>
       )}
-      {/* 
-      <div className="flex  gap-3 border-t border-slate-200 bg-slate-50 p-4 flex-row items-center justify-between">
-        <div className="text-sm text-slate-500">
-          {getShowName(selectedShow)} • {getDisplayDate()}
-        </div>
-      </div> */}
     </section>
   );
 }

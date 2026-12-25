@@ -9,6 +9,7 @@ import {
   isWithinBroadcastPlaybackWindow,
   type LiveScheduleSettings,
 } from "../lib/liveSchedule";
+import { getLatestCompletedShow, getLatestShowDate } from "../lib/shows";
 
 type ActivePlayer = "live" | "recorded" | null;
 
@@ -25,38 +26,14 @@ export default function SmartRadio({
   onLiveScheduleChange,
   liveScheduleError,
 }: SmartRadioProps) {
-  const [latestShowTime, setLatestShowTime] = useState<string>("amharit");
-  const [latestShowDate, setLatestShowDate] = useState<string>("");
+  const [latestShowTime, setLatestShowTime] = useState<string>(() =>
+    getLatestCompletedShow(),
+  );
+  const [latestShowDate, setLatestShowDate] = useState<string>(() =>
+    getLatestShowDate(),
+  );
   const [activePlayer, setActivePlayer] = useState<ActivePlayer>(null);
   const [isScheduledTime, setIsScheduledTime] = useState(false);
-
-  // פונקציה לקבלת זמן השידור האחרון שהסתיים
-  const getLatestCompletedShow = useCallback(() => {
-    const now = new Date();
-    const israelTime = new Date(
-      now.toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }),
-    );
-    const hour = israelTime.getHours();
-
-    console.log(`השעה הנוכחית בישראל: ${hour}:${israelTime.getMinutes()}`);
-
-    if (hour >= 20 || hour < 6) {
-      // אחרי 20:00 או לפני 06:00 - השידור האחרון שהסתיים היה 19-20 (ערב)
-      console.log("טוען שידור ערב");
-      return "evenign-news-amharit";
-    } else if (hour >= 14 && hour < 19) {
-      // בין 14:00-19:00 - השידור האחרון שהסתיים היה 13-14 (צהריים)
-      console.log("טוען שידור צהריים");
-      return "kan-amhari-noon";
-    } else if (hour >= 7 && hour < 13) {
-      // בין 07:00-13:00 - השידור האחרון שהסתיים היה 06-07 (בוקר)
-      console.log("טוען שידור בוקר");
-      return "amharit";
-    }
-
-    console.log("ברירת מחדל - שידור ערב");
-    return "evenign-news-amharit"; // ברירת מחדל - השידור של אתמול ערב
-  }, []);
 
   useEffect(() => {
     const updateScheduledTime = () => {
@@ -65,66 +42,36 @@ export default function SmartRadio({
       );
     };
 
-    updateScheduledTime();
+    const initialTimer = window.setTimeout(updateScheduledTime, 0);
     const interval = window.setInterval(updateScheduledTime, 5_000);
     window.addEventListener("focus", updateScheduledTime);
     document.addEventListener("visibilitychange", updateScheduledTime);
 
     return () => {
+      window.clearTimeout(initialTimer);
       window.clearInterval(interval);
       window.removeEventListener("focus", updateScheduledTime);
       document.removeEventListener("visibilitychange", updateScheduledTime);
     };
   }, [liveSchedule.windows]);
 
-  // פונקציה לקבלת תאריך השידור האחרון
-  const getLatestShowDate = useCallback(() => {
-    const now = new Date();
-    const israelTime = new Date(
-      now.toLocaleString("en-US", { timeZone: "Asia/Jerusalem" }),
-    );
-    const hour = israelTime.getHours();
-
-    // אם עכשיו לפני 06:00 או בין 06:00-07:00 בבוקר (בזמן שידור הבוקר)
-    // השידור האחרון שהסתיים היה אתמול בערב
-    if (hour < 7) {
-      const yesterday = new Date(israelTime.getTime() - 24 * 60 * 60 * 1000);
-      const year = yesterday.getFullYear();
-      const month = String(yesterday.getMonth() + 1).padStart(2, "0");
-      const day = String(yesterday.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    }
-
-    // אחרת, השידור האחרון היה היום
-    const year = israelTime.getFullYear();
-    const month = String(israelTime.getMonth() + 1).padStart(2, "0");
-    const day = String(israelTime.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }, []);
-
-  // עדכון השידור האחרון כשמסתיים שידור חי
   useEffect(() => {
     const updateLatestShow = () => {
-      // תמיד עדכן לשידור האחרון, גם בזמן שידור חי
-      const newLatestShow = getLatestCompletedShow();
-      const newLatestDate = getLatestShowDate();
-
-      setLatestShowTime(newLatestShow);
-      setLatestShowDate(newLatestDate);
-
-      console.log(
-        `טוען את השידור האחרון: ${newLatestShow} מתאריך ${newLatestDate}`,
-      );
+      const now = new Date();
+      setLatestShowTime(getLatestCompletedShow(now));
+      setLatestShowDate(getLatestShowDate(now));
     };
 
-    // עדכון מיידי
-    updateLatestShow();
+    const interval = window.setInterval(updateLatestShow, 60_000);
+    window.addEventListener("focus", updateLatestShow);
+    document.addEventListener("visibilitychange", updateLatestShow);
 
-    // בדיקה כל דקה
-    const interval = setInterval(updateLatestShow, 60000);
-
-    return () => clearInterval(interval);
-  }, [getLatestCompletedShow, getLatestShowDate]);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", updateLatestShow);
+      document.removeEventListener("visibilitychange", updateLatestShow);
+    };
+  }, []);
 
   const clearActivePlayer = useCallback(
     (player: ActivePlayer) =>
