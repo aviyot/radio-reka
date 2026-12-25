@@ -2,7 +2,7 @@
 
 :root {
   color-scheme: light;
-  font-family: "Heebo", Arial, sans-serif;
+  font-family: var(--font-heebo), Arial, sans-serif;
 }
 
 html {

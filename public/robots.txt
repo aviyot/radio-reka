@@ -2,8 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /admin/
-Disallow: /_next/static/
-Disallow: /img/icons/
 
 # Sitemap
 Sitemap: https://radio-reka.com/sitemap.xml

@@ -1,20 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "omny.fm",
-      },
-      {
-        protocol: "https",
-        hostname: "playerservices.streamtheworld.com",
-      },
-    ],
-    formats: ["image/webp", "image/avif"],
-    minimumCacheTTL: 60,
-  },
   async headers() {
     return [
       {
@@ -35,7 +21,7 @@ const nextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: "public, max-age=0, must-revalidate",
           },
         ],
       },
@@ -58,10 +44,6 @@ const nextConfig = {
           {
             key: "X-Frame-Options",
             value: "DENY",
-          },
-          {
-            key: "X-XSS-Protection",
-            value: "1; mode=block",
           },
           {
             key: "Referrer-Policy",

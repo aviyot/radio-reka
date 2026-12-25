@@ -26,12 +26,6 @@
   "launch_handler": {
     "client_mode": "navigate-existing"
   },
-  "protocol_handlers": [
-    {
-      "protocol": "web+radio",
-      "url": "/?stream=%s"
-    }
-  ],
   "icons": [
     {
       "src": "/img/icons/android-chrome-192x192.png",
@@ -71,32 +65,6 @@
       "src": "/img/icons/favicon-16x16.png",
       "sizes": "16x16",
       "type": "image/png"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "שידור חי",
-      "short_name": "חי",
-      "description": "פתח שידור חי",
-      "url": "/?live=true",
-      "icons": [
-        {
-          "src": "/img/icons/android-chrome-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "ארכיון",
-      "short_name": "ארכיון",
-      "description": "פתח ארכיון תוכניות",
-      "url": "/?archive=true",
-      "icons": [
-        {
-          "src": "/img/icons/android-chrome-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
     }
   ]
 }

@@ -48,29 +48,37 @@ export default function PWASettings() {
   };
 
   useEffect(() => {
+    if (!isOpen) return;
+
     const handleClickOutside = (event: globalThis.MouseEvent) => {
-      if (
-        isOpen &&
-        menuRef.current &&
-        !menuRef.current.contains(event.target as Node)
-      ) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
         setIsOpen(false);
       }
     };
 
     window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
   return (
     <div ref={menuRef} className="relative text-right">
       <button
+        type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
         aria-haspopup="true"
         aria-expanded={isOpen}
+        aria-label="תפריט הגדרות"
       >
         <FiMenu className="h-5 w-5" />
       </button>
