@@ -67,7 +67,7 @@ export default function RootLayout({
     <html lang="he" dir="rtl" className={heebo.variable}>
       <body>
         {children}
-        <Analytics />
+        {process.env.NODE_ENV === "production" && <Analytics />}
         {process.env.NODE_ENV === "production" && gaId && (
           <>
             <Script
