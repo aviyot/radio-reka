@@ -1,4 +1,4 @@
-import { Analytics } from "@vercel/analytics/next";
+import { CustomAnalytics } from "./custom-analytics";
 import type { Metadata, Viewport } from "next";
 import { Heebo } from "next/font/google";
 import Script from "next/script";
@@ -67,7 +67,7 @@ export default function RootLayout({
     <html lang="he" dir="rtl" className={heebo.variable}>
       <body>
         {children}
-        {process.env.NODE_ENV === "production" && <Analytics />}
+        <CustomAnalytics />
         {process.env.NODE_ENV === "production" && gaId && (
           <>
             <Script
